@@ -21,7 +21,7 @@ class NightActivity : Activity() {
     private lateinit var ring: RingView
     private lateinit var clock: TextView
     private lateinit var alarmText: TextView
-    private lateinit var left: TextView
+    private lateinit var leftText: TextView
     private lateinit var slept: TextView
     private val opened = System.currentTimeMillis()
 
@@ -33,7 +33,7 @@ class NightActivity : Activity() {
         ring = RingView(c)
         clock = Ui.text(c, "", 80f, red, Ui.cond).apply { gravity = Gravity.CENTER; includeFontPadding = false }
         alarmText = Ui.text(c, "", 16f, dim).apply { gravity = Gravity.CENTER }
-        left = Ui.text(c, "", 30f, red, Ui.cond).apply { gravity = Gravity.CENTER }
+        leftText = Ui.text(c, "", 30f, red, Ui.cond).apply { gravity = Gravity.CENTER }
         slept = Ui.text(c, "", 30f, red, Ui.cond).apply { gravity = Gravity.CENTER }
         val dial = FrameLayout(c).apply {
             addView(ring)
@@ -42,7 +42,7 @@ class NightActivity : Activity() {
         }
         val stats = Ui.row(c, 36).apply {
             gravity = Gravity.CENTER
-            addView(Ui.column(c).apply { addView(left, Ui.full()); addView(Ui.text(c, "până la alarmă", 14f, dim).apply { gravity = Gravity.CENTER }, Ui.full()) })
+            addView(Ui.column(c).apply { addView(leftText, Ui.full()); addView(Ui.text(c, "până la alarmă", 14f, dim).apply { gravity = Gravity.CENTER }, Ui.full()) })
             addView(Ui.column(c).apply { addView(slept, Ui.full()); addView(Ui.text(c, "de când ai pornit", 14f, dim).apply { gravity = Gravity.CENTER }, Ui.full()) })
         }
         val stop = Ui.button(c, "Opresc urmărirea", 3) {
@@ -72,12 +72,12 @@ class NightActivity : Activity() {
             slept.text = hm(now - SleepService.start)
             val next = SleepStore.nextAlarm(this@NightActivity)
             if (next == null) {
-                alarmText.text = "Nicio alarmă pornită"; left.text = "–"; ring.progress = 0f
+                alarmText.text = "Nicio alarmă pornită"; leftText.text = "–"; ring.progress = 0f
             } else {
                 val a = Calendar.getInstance().apply { timeInMillis = next.second }
                 val e = Calendar.getInstance().apply { timeInMillis = next.second - SleepLogic.WINDOW_MIN * 60_000L }
                 alarmText.text = "Te trezește între ${Sched.hm(e.get(Calendar.HOUR_OF_DAY), e.get(Calendar.MINUTE))} și ${Sched.hm(a.get(Calendar.HOUR_OF_DAY), a.get(Calendar.MINUTE))}"
-                left.text = hm(next.second - now)
+                leftText.text = hm(next.second - now)
                 ring.progress = (now - SleepService.start).toFloat() / (next.second - SleepService.start)
             }
             h.postDelayed(this, if (SleepService.running) 30_000L else 1_000L)

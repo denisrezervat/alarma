@@ -45,7 +45,7 @@ class MainActivity : Activity() {
             textSize = 26f; contentDescription = "Alarmă nouă"; minWidth = Ui.dpi(context, 52); setPadding(0, 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(Ui.dpi(context, 52), Ui.dpi(context, 52))
         })
-        root.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Ui.dpi(this, 36) })
+        root.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Ui.dpi(this@MainActivity, 36) })
         setContentView(root)
     }
 
