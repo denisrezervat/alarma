@@ -40,7 +40,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        CrashLog.install(this)
         Sched.channels(this)
+        Updater.check(this, silent = true)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 72, 40, 40) }
@@ -67,11 +69,23 @@ class MainActivity : Activity() {
             text = "Alarmă nouă"; textSize = 20f; Ui.style(this, true)
             setOnClickListener { edit(Alarm(id = (Store.all(this@MainActivity).maxOfOrNull { it.id } ?: 0) + 1)) }
         })
+        getSharedPreferences("alarms", 0).getString("crash", null)?.let { crash ->
+            list.addView(TextView(this).apply {
+                text = "Ultima eroare (fă o captură de ecran și trimite-o lui Claude; atinge ca să o ștergi):\n$crash"
+                textSize = 11f; setTextColor(Ui.SUNRISE); setPadding(8, 0, 8, 24)
+                setOnClickListener { getSharedPreferences("alarms", 0).edit().remove("crash").apply(); refresh() }
+            })
+        }
         val all = Store.all(this)
         if (all.isEmpty()) list.addView(TextView(this).apply {
             text = "Nicio alarmă încă. Apasă „Alarmă nouă” ca să setezi prima."; setTextColor(Ui.STRAW); textSize = 17f; setPadding(8, 48, 8, 0)
         })
         all.forEach { a -> list.addView(row(a), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 }) }
+        listOf("Testează acum (sună în 10 secunde)" to { Sched.test(this); Toast.makeText(this, "Sună în 10 secunde. Poți bloca telefonul.", Toast.LENGTH_LONG).show() },
+            "Caută actualizare" to { Updater.check(this, silent = false) }).forEach { (t, f) ->
+            list.addView(Button(this).apply { text = t; Ui.style(this, false); setOnClickListener { f() } },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = 40 })
+        }
     }
 
     private fun warn(msg: String, i: Intent) = list.addView(Button(this).apply {

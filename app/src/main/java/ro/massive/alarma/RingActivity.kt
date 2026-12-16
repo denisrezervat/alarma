@@ -43,7 +43,7 @@ class RingActivity : Activity(), SensorEventListener {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!RingService.running) { finish(); return }
-        alarm = Store.get(this, RingService.id)
+        alarm = if (RingService.id == TEST_ID) testAlarm() else Store.get(this, RingService.id)
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(48, 48, 48, 48) }
         setContentView(root)
         showMain()

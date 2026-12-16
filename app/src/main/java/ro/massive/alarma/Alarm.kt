@@ -18,6 +18,22 @@ data class Alarm(
 )
 
 const val NO_SNOOZE = 99 // snooze count used for the "are you awake?" re-ring
+const val TEST_ID = -2 // "Testează acum": never stored
+fun testAlarm() = Alarm(TEST_ID, challenge = 0, dawn = 0, maxSnooze = 0, wakeCheck = false, label = "Test")
+
+/** Saves the last crash so it shows on the main screen (no logcat on the user's phone). */
+class CrashLog(private val c: Context, private val prev: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+    override fun uncaughtException(t: Thread, e: Throwable) {
+        c.getSharedPreferences("alarms", 0).edit().putString("crash", java.util.Date().toString() + "\n" + e.stackTraceToString().take(3000)).commit()
+        prev?.uncaughtException(t, e)
+    }
+    companion object {
+        fun install(c: Context) {
+            val prev = Thread.getDefaultUncaughtExceptionHandler()
+            if (prev !is CrashLog) Thread.setDefaultUncaughtExceptionHandler(CrashLog(c.applicationContext, prev))
+        }
+    }
+}
 
 object Store {
     private fun prefs(c: Context) = c.getSharedPreferences("alarms", 0)
@@ -49,7 +65,7 @@ object Store {
 object Sched {
     fun am(c: Context): AlarmManager = c.getSystemService(AlarmManager::class.java)
 
-    /** Next ring time (ms) whose dawn start is still in the future. */
+    /** Next ring time (ms) still in the future; if its dawn already started, the dawn is just shorter. */
     fun nextRing(a: Alarm, now: Long = System.currentTimeMillis()): Long? {
         val cal = Calendar.getInstance()
         for (d in 0..7) {
@@ -57,7 +73,7 @@ object Sched {
             cal.add(Calendar.DAY_OF_YEAR, d)
             cal.set(Calendar.HOUR_OF_DAY, a.hour); cal.set(Calendar.MINUTE, a.minute)
             cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            if (cal.timeInMillis - a.dawn * 60_000L <= now) continue
+            if (cal.timeInMillis <= now) continue
             if (a.days == 0 || a.days and (1 shl (cal.get(Calendar.DAY_OF_WEEK) - 1)) != 0) return cal.timeInMillis
         }
         return null
@@ -83,7 +99,12 @@ object Sched {
         cancel(c, a.id)
         if (!a.enabled) return
         val r = nextRing(a) ?: return
-        ringAt(c, a.id * 10, a.id, r, 0, r - a.dawn * 60_000L)
+        ringAt(c, a.id * 10, a.id, r, 0, maxOf(r - a.dawn * 60_000L, System.currentTimeMillis()))
+    }
+
+    fun test(c: Context) {
+        val t = System.currentTimeMillis() + 10_000L
+        ringAt(c, -20, TEST_ID, t, 0, t)
     }
 
     fun cancel(c: Context, id: Int) {

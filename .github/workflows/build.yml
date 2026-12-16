@@ -17,7 +17,13 @@ jobs:
       - id: b
         continue-on-error: true
         shell: bash
-        run: gradle assembleRelease --no-daemon 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        env:
+          ALARMA_PASS: ${{ secrets.ALARMA_PASS }}
+          ALARMA_KEYSTORE: ${{ secrets.ALARMA_KEYSTORE }}
+        run: |
+          if [ -z "$ALARMA_KEYSTORE" ]; then echo "LIPSESTE secretul ALARMA_KEYSTORE" | tee build.log; exit 1; fi
+          echo "$ALARMA_KEYSTORE" | base64 -d > app/release.jks
+          gradle testReleaseUnitTest assembleRelease --no-daemon 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       # APK + log go to branch "build" (readable by Claude) and to release "latest" (downloadable from the phone)
       - if: always()
         shell: bash

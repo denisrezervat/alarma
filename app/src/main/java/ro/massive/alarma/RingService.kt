@@ -32,6 +32,8 @@ class RingService : Service() {
     private var vib: Vibrator? = null
     private var oldVol = -1
 
+    override fun onCreate() { super.onCreate(); CrashLog.install(this) }
+
     override fun onBind(i: Intent?) = null
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
@@ -43,7 +45,8 @@ class RingService : Service() {
             "snooze" -> { snoozeOrStop(); return START_NOT_STICKY }
         }
         stopSound()
-        val a = Store.get(this, i?.getIntExtra("id", -1) ?: -1)
+        val rid = i?.getIntExtra("id", -1) ?: -1
+        val a = if (rid == TEST_ID) testAlarm() else Store.get(this, rid)
         id = a?.id ?: -1
         ringAt = i?.getLongExtra("ringAt", 0L)?.takeIf { it > 0 } ?: System.currentTimeMillis()
         snoozes = i?.getIntExtra("snoozes", 0) ?: 0
@@ -54,7 +57,7 @@ class RingService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(1, n)
         if (a == null) { finishRing(); return START_NOT_STICKY }
-        if (snoozes == 0) {
+        if (snoozes == 0 && a.id != TEST_ID) {
             if (a.days == 0) { a.enabled = false; Store.put(this, a) } else Sched.schedule(this, a)
         }
         h.postDelayed({ startSound(a) }, max(0L, ringAt - System.currentTimeMillis()))
