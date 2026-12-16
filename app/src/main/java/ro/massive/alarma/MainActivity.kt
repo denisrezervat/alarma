@@ -5,54 +5,71 @@ import android.app.Activity
 import android.app.AlarmManager
 import android.app.AlertDialog
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.InputType
 import android.view.Gravity
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.HorizontalScrollView
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.Switch
-import android.widget.TextView
-import android.widget.TimePicker
 import android.widget.Toast
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var list: LinearLayout
-    private var editing: Alarm? = null
-    private var soundBtn: Button? = null
-
-    // Monday-first, as Calendar.DAY_OF_WEEK values
-    private val dayNames = listOf("L", "Ma", "Mi", "J", "V", "S", "D")
-    private val dayValues = listOf(2, 3, 4, 5, 6, 7, 1)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         CrashLog.install(this)
+        Ui.init(this)
         Sched.channels(this)
         Updater.check(this, silent = true)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 72, 40, 40) }
-        setContentView(ScrollView(this).apply { setBackgroundColor(Ui.EARTH); addView(list) })
+        list = Ui.column(this, 12).apply { setPadding(Ui.dpi(context, 20), Ui.dpi(context, 56), Ui.dpi(context, 20), Ui.dpi(context, 130)) }
+        val root = FrameLayout(this).apply { background = Ui.background(context) }
+        root.addView(ScrollView(this).apply { addView(list); isVerticalScrollBarEnabled = false })
+        // floating capsule: test + new alarm
+        val bar = Ui.row(this, 6).apply { background = Ui.glass(context); setPadding(Ui.dpi(context, 6), Ui.dpi(context, 6), Ui.dpi(context, 6), Ui.dpi(context, 6)) }
+        bar.addView(Ui.button(this, "Testează acum", 3) {
+            Sched.test(this); Toast.makeText(this, "Sună în 10 secunde. Poți bloca telefonul.", Toast.LENGTH_LONG).show()
+        }.apply { setTextColor(Ui.TEXT) })
+        bar.addView(Ui.button(this, "+", 1) { startActivity(Intent(this, EditActivity::class.java)) }.apply {
+            textSize = 26f; contentDescription = "Alarmă nouă"; minWidth = Ui.dpi(context, 52); setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(Ui.dpi(context, 52), Ui.dpi(context, 52))
+        })
+        root.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Ui.dpi(this, 36) })
+        setContentView(root)
     }
 
     override fun onResume() { super.onResume(); refresh() }
 
     private fun refresh() {
         list.removeAllViews()
+        val c: Context = this
+        list.addView(Ui.text(c, SimpleDateFormat("EEEE, d MMMM", Locale("ro")).format(System.currentTimeMillis()).replaceFirstChar { it.uppercase() }, 17f, Ui.MUTED))
+        warnings()
+        getSharedPreferences("alarms", 0).getString("crash", null)?.let { crash ->
+            list.addView(Ui.text(c, "Ultima eroare (fă o captură de ecran și trimite-o lui Claude; atinge ca să o ștergi):\n$crash", 11f, Ui.SUN).apply {
+                setOnClickListener { getSharedPreferences("alarms", 0).edit().remove("crash").apply(); refresh() }
+            })
+        }
+        hero()
+        lastNight()
+        val all = Store.all(c)
+        if (all.isEmpty()) list.addView(Ui.text(c, "Nicio alarmă încă. Apasă + ca să setezi prima.", 17f, Ui.MUTED).apply { setPadding(8, 24, 8, 0) })
+        all.forEach { list.addView(pill(it), Ui.full()) }
+        list.addView(Ui.button(c, "Caută actualizare", 3) { Updater.check(this, silent = false) }, Ui.wrap())
+    }
+
+    private fun warnings() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 34 && !nm.canUseFullScreenIntent())
             warn("Permite afișarea pe tot ecranul, ca alarma să apară peste ecranul blocat",
@@ -63,159 +80,82 @@ class MainActivity : Activity() {
         if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
             warn("Scoate aplicația de la economisirea bateriei, ca alarmele să nu fie oprite",
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-
-        list.addView(TextView(this).apply { text = "Alarme"; textSize = 34f; typeface = Ui.DIGITS; setTextColor(Ui.STRAW); setPadding(8, 0, 0, 32) })
-        list.addView(Button(this).apply {
-            text = "Alarmă nouă"; textSize = 20f; Ui.style(this, true)
-            setOnClickListener { edit(Alarm(id = (Store.all(this@MainActivity).maxOfOrNull { it.id } ?: 0) + 1)) }
-        })
-        getSharedPreferences("alarms", 0).getString("crash", null)?.let { crash ->
-            list.addView(TextView(this).apply {
-                text = "Ultima eroare (fă o captură de ecran și trimite-o lui Claude; atinge ca să o ștergi):\n$crash"
-                textSize = 11f; setTextColor(Ui.SUNRISE); setPadding(8, 0, 8, 24)
-                setOnClickListener { getSharedPreferences("alarms", 0).edit().remove("crash").apply(); refresh() }
-            })
-        }
-        val all = Store.all(this)
-        if (all.isEmpty()) list.addView(TextView(this).apply {
-            text = "Nicio alarmă încă. Apasă „Alarmă nouă” ca să setezi prima."; setTextColor(Ui.STRAW); textSize = 17f; setPadding(8, 48, 8, 0)
-        })
-        all.forEach { a -> list.addView(row(a), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 }) }
-        listOf("Testează acum (sună în 10 secunde)" to { Sched.test(this); Toast.makeText(this, "Sună în 10 secunde. Poți bloca telefonul.", Toast.LENGTH_LONG).show() },
-            "Caută actualizare" to { Updater.check(this, silent = false) }).forEach { (t, f) ->
-            list.addView(Button(this).apply { text = t; Ui.style(this, false); setOnClickListener { f() } },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = 40 })
-        }
     }
 
-    private fun warn(msg: String, i: Intent) = list.addView(Button(this).apply {
-        text = msg; Ui.style(this, false); setTextColor(Ui.SUNRISE); setOnClickListener { runCatching { startActivity(i) } }
-    }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 24 })
+    private fun warn(msg: String, i: Intent) = list.addView(Ui.button(this, msg, 0) { runCatching { startActivity(i) } }.apply {
+        setTextColor(Ui.SUN_LIGHT); textSize = 15f; background = Ui.glass(context, 24f); setPadding(Ui.dpi(context, 18), Ui.dpi(context, 12), Ui.dpi(context, 18), Ui.dpi(context, 12))
+    }, Ui.full())
 
-    private fun daysText(days: Int) =
-        if (days == 0) "o singură dată"
-        else if (days == 127) "zilnic"
-        else dayValues.indices.filter { days and (1 shl (dayValues[it] - 1)) != 0 }.joinToString(" ") { dayNames[it] }
-
-    private fun row(a: Alarm) = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(40, 28, 32, 28)
-        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(Ui.SOIL) }
-        alpha = if (a.enabled) 1f else 0.55f
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(context).apply { text = Sched.hm(a.hour, a.minute); textSize = 44f; typeface = Ui.DIGITS; setTextColor(Ui.WHEAT) })
-            addView(TextView(context).apply {
-                text = daysText(a.days) + (if (a.label.isNotEmpty()) ", " + a.label else ""); textSize = 16f; setTextColor(Ui.STRAW)
-            })
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(Switch(context).apply {
-            isChecked = a.enabled
-            setOnCheckedChangeListener { _, on -> a.enabled = on; Store.put(context, a); Sched.schedule(context, a); if (on) toastNext(a); refresh() }
-        })
-        setOnClickListener { edit(a) }
-        setOnLongClickListener {
-            AlertDialog.Builder(context).setMessage("Ștergi alarma de la ${Sched.hm(a.hour, a.minute)}?")
-                .setPositiveButton("Șterge") { _, _ -> Sched.cancel(context, a.id); Store.remove(context, a.id); refresh() }
-                .setNegativeButton("Nu", null).show()
-            true
+    private fun hero() {
+        val c: Context = this
+        val card = Ui.column(c).apply { background = Ui.glass(c, 36f); setPadding(Ui.dpi(c, 24), Ui.dpi(c, 20), Ui.dpi(c, 24), Ui.dpi(c, 22)) }
+        val next = SleepStore.nextAlarm(c)
+        if (next == null) {
+            card.addView(Ui.text(c, "Nicio alarmă pornită", 17f, Ui.MUTED))
+        } else {
+            val cal = Calendar.getInstance().apply { timeInMillis = next.second }
+            val mins = (next.second - System.currentTimeMillis()) / 60_000
+            val bed = Calendar.getInstance().apply { timeInMillis = SleepLogic.bedtime(next.second) }
+            card.addView(Ui.text(c, "Următoarea alarmă", 15f, Ui.MUTED))
+            card.addView(Ui.text(c, Sched.hm(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)), 96f, Ui.WHEAT, Ui.cond).apply { includeFontPadding = false })
+            card.addView(Ui.text(c, "Peste ${mins / 60} h ${mins % 60} min", 17f))
+            card.addView(Ui.text(c, "Culcă-te la ${Sched.hm(bed.get(Calendar.HOUR_OF_DAY), bed.get(Calendar.MINUTE))} ca să dormi 8 ore", 15f, Ui.MUTED))
         }
+        list.addView(card, Ui.full())
+        if (SleepService.running)
+            list.addView(Ui.button(c, "Îți urmăresc somnul. Deschide ceasul de noptieră", 0) { startActivity(Intent(c, NightActivity::class.java)) }, Ui.full())
+        else
+            list.addView(Ui.button(c, "Pornește noaptea", 1) { startNight() }, Ui.full())
     }
 
-    private fun toastNext(a: Alarm) {
-        val r = Sched.nextRing(a) ?: return
-        val mins = (r - System.currentTimeMillis()) / 60_000
-        Toast.makeText(this, "Sună peste ${mins / 60} h ${mins % 60} min", Toast.LENGTH_LONG).show()
-    }
-
-    private fun radios(parent: LinearLayout, title: String, labels: List<String>, selected: Int): RadioGroup {
-        parent.addView(TextView(this).apply { text = title; setPadding(0, 24, 0, 0) })
-        val g = RadioGroup(this)
-        labels.forEachIndexed { i, s -> g.addView(RadioButton(this).apply { id = 1000 + i; text = s }) }
-        g.check(1000 + selected)
-        parent.addView(g)
-        return g
-    }
-
-    private fun number(parent: LinearLayout, title: String, value: Int) = EditText(this).apply {
-        parent.addView(TextView(this@MainActivity).apply { text = title; setPadding(0, 24, 0, 0) })
-        inputType = InputType.TYPE_CLASS_NUMBER; setText(value.toString())
-        parent.addView(this)
-    }
-
-    private fun edit(orig: Alarm) {
-        val a = orig.copy()
-        editing = a
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 16, 40, 16) }
-        val tp = TimePicker(this).apply { setIs24HourView(true); hour = a.hour; minute = a.minute }
-        box.addView(tp)
-
-        box.addView(TextView(this).apply { text = "Zile (nimic bifat = o singură dată)" })
-        val dayRow = LinearLayout(this)
-        val checks = dayValues.mapIndexed { i, d ->
-            CheckBox(this).apply { text = dayNames[i]; isChecked = a.days and (1 shl (d - 1)) != 0; dayRow.addView(this) }
-        }
-        box.addView(HorizontalScrollView(this).apply { addView(dayRow) })
-
-        val label = EditText(this).apply { hint = "Etichetă (ex: Fermă)"; setText(a.label) }
-        box.addView(label)
-
-        val challenge = radios(box, "Cum o oprești", listOf("Simplu, cu un buton", "Calcul: 3 exerciții", "Scuturi telefonul de 30 de ori"), a.challenge)
-        val dawnOptions = listOf(0, 10, 20, 30)
-        val dawn = radios(box, "Lumină de răsărit pe ecran înainte de sunet",
-            listOf("Fără", "10 min", "20 min", "30 min"), dawnOptions.indexOf(a.dawn).coerceAtLeast(0))
-        val snooze = number(box, "Prima amânare (minute; fiecare următoare e la jumătate)", a.snooze)
-        val maxSnooze = number(box, "Număr maxim de amânări", a.maxSnooze)
-        val wake = CheckBox(this).apply { text = "Verificare „Ești treaz?” la 5 min după oprire"; isChecked = a.wakeCheck }
-        box.addView(wake)
-        soundBtn = Button(this).apply {
-            text = soundName(a.sound)
-            setOnClickListener {
-                startActivityForResult(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, a.sound.takeIf { it.isNotEmpty() }?.let(Uri::parse)), 1)
-            }
-        }
-        box.addView(soundBtn)
-        box.addView(Button(this).apply {
-            text = "Sau alege un MP3 de pe telefon"
-            setOnClickListener {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 2)
-            }
-        })
-
-        AlertDialog.Builder(this)
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Salvează") { _, _ ->
-                a.hour = tp.hour; a.minute = tp.minute
-                a.days = dayValues.indices.filter { checks[it].isChecked }.sumOf { 1 shl (dayValues[it] - 1) }
-                a.label = label.text.toString().trim()
-                a.challenge = challenge.checkedRadioButtonId - 1000
-                a.dawn = dawnOptions[dawn.checkedRadioButtonId - 1000]
-                a.snooze = (snooze.text.toString().toIntOrNull() ?: 8).coerceIn(1, 60)
-                a.maxSnooze = (maxSnooze.text.toString().toIntOrNull() ?: 3).coerceIn(0, 10)
-                a.wakeCheck = wake.isChecked
-                a.enabled = true
-                Store.put(this, a); Sched.schedule(this, a); toastNext(a); refresh()
+    private fun startNight() {
+        AlertDialog.Builder(this).setTitle("Urmărirea somnului")
+            .setMessage("Pune telefonul pe saltea, lângă pernă, și lasă-l la încărcat. Dacă ai o alarmă în următoarele ore, te poate trezi cu până la ${SleepLogic.WINDOW_MIN} minute mai devreme, când dormi ușor.")
+            .setPositiveButton("Pornește") { _, _ ->
+                startForegroundService(Intent(this, SleepService::class.java))
+                startActivity(Intent(this, NightActivity::class.java))
             }
             .setNegativeButton("Anulează", null).show()
     }
 
-    private fun soundName(s: String) =
-        "Sunet: " + if (s.isEmpty()) "implicit" else (runCatching { RingtoneManager.getRingtone(this, Uri.parse(s))?.getTitle(this) }.getOrNull() ?: "ales")
-
-    @Deprecated("plain Activity API")
-    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
-        if (res != RESULT_OK) return
-        @Suppress("DEPRECATION")
-        val uri = when (req) {
-            1 -> data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            // keep read access to the file after reboot, or the alarm falls back to the default sound
-            2 -> data?.data?.also { runCatching { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-            else -> return
+    private fun lastNight() {
+        val nights = SleepStore.nights(this)
+        val n = nights.lastOrNull() ?: return
+        val c: Context = this
+        val card = Ui.column(c, 6).apply { background = Ui.glass(c, 32f); setPadding(Ui.dpi(c, 22), Ui.dpi(c, 18), Ui.dpi(c, 22), Ui.dpi(c, 18)) }
+        card.addView(Ui.text(c, "Ultima noapte", 15f, Ui.MUTED))
+        card.addView(Ui.row(c, 16).apply {
+            addView(Ui.text(c, "${n.asleepMin / 60} h ${n.asleepMin % 60} min", 34f, Ui.TEXT, Ui.cond))
+            addView(Ui.text(c, "somn liniștit ${n.calmPct}%", 15f, Ui.MUTED))
+        })
+        card.addView(SparkView(c, n.moves), Ui.full())
+        val week = nights.takeLast(7)
+        if (week.size >= 2) {
+            val days = listOf("D", "L", "Ma", "Mi", "J", "V", "S")
+            card.addView(Ui.text(c, "Ultimele ${week.size} nopți (linia = 8 ore)", 15f, Ui.MUTED).apply { setPadding(0, Ui.dpi(c, 10), 0, 0) })
+            card.addView(BarsView(c, week.map { it.asleepMin / 60f },
+                week.map { days[Calendar.getInstance().apply { timeInMillis = it.end }.get(Calendar.DAY_OF_WEEK) - 1] }), Ui.full())
         }
-        editing?.sound = uri?.toString() ?: ""
-        soundBtn?.text = soundName(editing?.sound ?: "")
+        list.addView(card, Ui.full())
+    }
+
+    private fun daysText(days: Int) = when (days) {
+        0 -> "o dată"
+        127 -> "zilnic"
+        31 shl 1 -> "L–V"
+        else -> listOf(2, 3, 4, 5, 6, 7, 1).zip(listOf("L", "Ma", "Mi", "J", "V", "S", "D"))
+            .filter { days and (1 shl (it.first - 1)) != 0 }.joinToString(" ") { it.second }
+    }
+
+    private fun pill(a: Alarm) = Ui.row(this, 12).apply {
+        val c: Context = this@MainActivity
+        background = Ui.glass(c); alpha = if (a.enabled) 1f else 0.75f
+        setPadding(Ui.dpi(c, 24), Ui.dpi(c, 8), Ui.dpi(c, 14), Ui.dpi(c, 8))
+        addView(Ui.text(c, Sched.hm(a.hour, a.minute), 36f, Ui.TEXT, Ui.cond))
+        addView(Ui.text(c, daysText(a.days) + (if (a.label.isNotEmpty()) ", " + a.label else ""), 14f, Ui.MUTED).apply { maxLines = 2 }, Ui.weight())
+        addView(Ui.switch(c, a.enabled, "Alarma de la ${Sched.hm(a.hour, a.minute)}") { on ->
+            a.enabled = on; Store.put(c, a); Sched.schedule(c, a); refresh()
+        })
+        setOnClickListener { startActivity(Intent(c, EditActivity::class.java).putExtra("id", a.id)) }
     }
 }

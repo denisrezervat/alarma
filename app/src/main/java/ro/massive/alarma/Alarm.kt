@@ -102,6 +102,12 @@ object Sched {
         ringAt(c, a.id * 10, a.id, r, 0, maxOf(r - a.dawn * 60_000L, System.currentTimeMillis()))
     }
 
+    /** Smart wake: moves this alarm's regular ring to now, so the service reschedules the next one as usual. */
+    fun ringNow(c: Context, id: Int) {
+        val t = System.currentTimeMillis() + 1_000L
+        ringAt(c, id * 10, id, t, 0, t)
+    }
+
     fun test(c: Context) {
         val t = System.currentTimeMillis() + 10_000L
         ringAt(c, -20, TEST_ID, t, 0, t)
@@ -127,24 +133,9 @@ object Sched {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("ring", "Alarmă", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
         nm.createNotificationChannel(NotificationChannel("check", "Ești treaz?", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel("sleep", "Urmărirea somnului", NotificationManager.IMPORTANCE_LOW))
     }
 
     fun hm(h: Int, m: Int) = "%02d:%02d".format(h, m)
 }
 
-/** "Zori la fermă" palette. */
-object Ui {
-    const val EARTH = 0xFF1E1A14.toInt()   // background
-    const val SOIL = 0xFF2E2820.toInt()    // rows, secondary buttons
-    const val WHEAT = 0xFFE8C468.toInt()   // clock digits
-    const val SUNRISE = 0xFFF08A4B.toInt() // primary action
-    const val STRAW = 0xFFF5EBD6.toInt()   // body text
-    val DIGITS: android.graphics.Typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
-
-    fun style(b: android.widget.Button, primary: Boolean) {
-        b.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(if (primary) SUNRISE else SOIL) }
-        b.setTextColor(if (primary) EARTH else STRAW)
-        b.isAllCaps = false
-        b.setPadding(32, 36, 32, 36)
-    }
-}

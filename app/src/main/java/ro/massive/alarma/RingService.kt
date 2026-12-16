@@ -40,6 +40,7 @@ class RingService : Service() {
         when (i?.action) {
             "dismiss" -> {
                 if (Store.get(this, id)?.wakeCheck == true && snoozes < NO_SNOOZE) Sched.wakeCheck(this, id)
+                if (SleepService.running && id != TEST_ID) startService(Intent(this, SleepService::class.java).setAction("stop"))
                 finishRing(); return START_NOT_STICKY
             }
             "snooze" -> { snoozeOrStop(); return START_NOT_STICKY }
@@ -58,7 +59,8 @@ class RingService : Service() {
         else startForeground(1, n)
         if (a == null) { finishRing(); return START_NOT_STICKY }
         if (snoozes == 0 && a.id != TEST_ID) {
-            if (a.days == 0) { a.enabled = false; Store.put(this, a) } else Sched.schedule(this, a)
+            // one-time: also drop the regular ring, which is still pending when smart wake rang early
+            if (a.days == 0) { a.enabled = false; Store.put(this, a); Sched.cancel(this, a.id) } else Sched.schedule(this, a)
         }
         h.postDelayed({ startSound(a) }, max(0L, ringAt - System.currentTimeMillis()))
         return START_NOT_STICKY

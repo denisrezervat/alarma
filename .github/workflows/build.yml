@@ -23,6 +23,12 @@ jobs:
         run: |
           if [ -z "$ALARMA_KEYSTORE" ]; then echo "LIPSESTE secretul ALARMA_KEYSTORE" | tee build.log; exit 1; fi
           echo "$ALARMA_KEYSTORE" | base64 -d > app/release.jks
+          # Barlow fonts (SIL OFL) from the Google Fonts repository
+          mkdir -p app/src/main/res/font
+          G=https://github.com/google/fonts/raw/main/ofl
+          curl -fsSL -o app/src/main/res/font/barlow_condensed_semibold.ttf $G/barlowcondensed/BarlowCondensed-SemiBold.ttf
+          curl -fsSL -o app/src/main/res/font/barlow_regular.ttf $G/barlow/Barlow-Regular.ttf
+          curl -fsSL -o app/src/main/res/font/barlow_semibold.ttf $G/barlow/Barlow-SemiBold.ttf
           gradle testReleaseUnitTest assembleRelease --no-daemon 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       # APK + log go to branch "build" (readable by Claude) and to release "latest" (downloadable from the phone)
       - if: always()

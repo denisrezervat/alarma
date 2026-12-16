@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -24,6 +26,10 @@
             android:launchMode="singleInstance" android:excludeFromRecents="true"
             android:showWhenLocked="true" android:turnScreenOn="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <activity android:name=".EditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".NightActivity" android:exported="false" android:showWhenLocked="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <service android:name=".SleepService" android:exported="false" android:foregroundServiceType="health" />
         <service android:name=".RingService" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".CheckReceiver" android:exported="true">
